@@ -57,6 +57,10 @@ check: lint typecheck test
 build:
     uv run --extra gui pyinstaller -y knulli-burner.spec
 
+# Regenerate knulli-icon.png/.ico/.icns from knulli-logo.png (Pillow, dev group).
+icons:
+    uv run python tools/make_icons.py
+
 # Smoke-test the built binary like CI does.
 smoke:
     {{bin}} models
