@@ -158,3 +158,48 @@ def test_flash_gives_up_when_recovery_is_not_possible():
         flash(io.BytesIO(b"x" * 1024), AlwaysDenied(), chunk=512,
              recovery=lambda e, o: False)
     assert "write at offset 0" in str(exc.value)
+
+
+class _SparseCard:
+    """A card that reports `size` bytes but keeps data only below `real`.
+
+    Past `real` it drops writes and reads zeros ("drop"), or maps the offset
+    back onto real storage ("wrap"), the two ways fake-capacity cards behave.
+    """
+
+    def __init__(self, size, real=None, mode="drop"):
+        self.size, self.real, self.mode = size, real or size, mode
+        self.store, self.pos = {}, 0
+
+    def _phys(self, off):
+        if off < self.real:
+            return off
+        return off % self.real if self.mode == "wrap" else None
+
+    def seek(self, off):
+        self.pos = off
+
+    def write(self, data):
+        phys = self._phys(self.pos)
+        if phys is not None:
+            self.store[phys] = bytes(data)
+        return len(data)
+
+    def read(self, n):
+        phys = self._phys(self.pos)
+        return self.store.get(phys, bytes(n)) if phys is not None else bytes(n)
+
+    def flush(self):
+        pass
+
+
+def test_probe_real_capacity_flags_cards_that_lose_data_past_their_real_size():
+    from burner.writer import probe_real_capacity
+
+    gib = 1 << 30
+    assert probe_real_capacity(_SparseCard(64 * gib), 64 * gib) is None
+    # Drops writes past 32 GiB: the probe point at 32 GiB is the first to lose data.
+    assert probe_real_capacity(_SparseCard(64 * gib, 32 * gib), 64 * gib) == 32 * gib
+    # Wraps past 32 GiB: 36 GiB lands on 4 GiB, so the two points share data.
+    lost = probe_real_capacity(_SparseCard(64 * gib, 32 * gib, "wrap"), 64 * gib)
+    assert lost is not None and 32 * gib <= lost <= 36 * gib

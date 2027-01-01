@@ -53,7 +53,7 @@ from .images import (
 from .models import CHIP_LABELS, DEVICE_CATALOG, H700_DEVICES, SELECT, chip_family, logo_for
 from .platform import is_macos, is_windows
 from .rawio import is_block_device, open_target_stream
-from .writer import flash, repair, verify
+from .writer import flash, probe_real_capacity, repair, verify
 
 MIN_CARD_BYTES = 16 * 1024 * 1024 * 1024  # requirement: minimum 16 GB card
 
@@ -771,6 +771,20 @@ def cmd_flash(args):
     except KeyboardInterrupt:
         print("\nCancelled before anything was written.", flush=True)
         return
+
+    # Fake-capacity cards accept the whole image without an error and lose data
+    # later, once the card fills past its real size. Test before the image is
+    # written, so a test write that wraps around cannot hit image data.
+    card_size = device_size(target) if is_block_device(target) else 0
+    if card_size:
+        with open_target(write_target) as dst:
+            lost_at = probe_real_capacity(dst, card_size)
+        if lost_at is not None:
+            print(f"WARNING: this card looks fake: it reports {human(card_size)} but lost "
+                  f"test data written at {human(lost_at)}. Data stored past that "
+                  "point will disappear; use a genuine card.", flush=True)
+            if image_size >= lost_at:
+                sys.exit("the image does not fit in the card's real storage")
 
     # Stream the image; optionally verify the checksum first. Sidecars in
     # the knulli releases hash the file as published (i.e. the compressed

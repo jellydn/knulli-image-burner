@@ -609,30 +609,42 @@ def test_worker_parses_download_and_stage_lines():
     assert phases[-1] == "done"
 
 
-def test_failed_partition_table_check_is_not_reported_as_clean_success():
-    """A fake-capacity card drops the backup GPT write; the child still exits 0."""
+def test_flash_warnings_are_not_reported_as_clean_success():
+    """The flash child exits 0 after a failed partition check or a fake-card warning."""
     get_app()
 
-    def finish(check_result):
-        script = ("for line in ['Flashed 1024', 'Partition table check: "
-                  f"{check_result}', 'Done.']:\n    print(line)\n")
-        worker = FlashWorker([sys.executable, "-c", script], elevate=False)
-        worker.run()
+    def finish(*lines):
+        script = "import sys\nfor line in sys.argv[1:]:\n    print(line)\n"
+        worker = FlashWorker([sys.executable, "-c", script, *lines], elevate=False)
         win = MainWindow(cache_dir="/nonexistent-cache", local_dirs=(), devices=[])
+        worker.log_line.connect(win._log)
+        worker.run()
         win._worker = worker
         win._on_finished(True, "exit code 0")
         return win
 
-    win = finish("PROBLEM")
+    win = finish("Flashed 1024", "Partition table check: PROBLEM", "Done.")
     assert win.status_label.text() == "Done ⚠ — partition table problem"
     assert win._details_open
     assert "partition table check failed" in win.log.toPlainText()
     assert "flash completed successfully" not in win.log.toPlainText()
     win.close()
 
-    win = finish("OK")
+    win = finish("Flashed 1024", "Partition table check: OK", "Done.")
     assert win.status_label.text() == "Done ✓"
     assert "flash completed successfully" in win.log.toPlainText()
+    win.close()
+
+    # A fake card also fails the partition check; the fake card is the cause
+    # to report. The details open when the warning arrives, before the flash ends.
+    win = MainWindow(cache_dir="/nonexistent-cache", local_dirs=(), devices=[])
+    win._log("WARNING: this card looks fake: it reports 67.1 GB but lost test data")
+    assert win._details_open
+    win.close()
+    win = finish("WARNING: this card looks fake: it reports 67.1 GB but lost test data",
+                 "Flashed 1024", "Partition table check: PROBLEM", "Done.")
+    assert win.status_label.text() == "Done ⚠ — card looks fake"
+    assert "do not store data on it" in win.log.toPlainText()
     win.close()
 
 

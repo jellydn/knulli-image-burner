@@ -119,3 +119,54 @@ def repair(source, target, records, failures, progress=None, recovery=None,
     except (OSError, AttributeError):
         pass
     return verify(target, wanted)
+
+
+PROBE_CHUNK = 64 * 1024
+PROBE_POINTS = 16
+
+
+def _probe_pattern(offset):
+    seed = hashlib.sha256(b"knulli-burner capacity probe %d" % offset).digest()
+    return seed * (PROBE_CHUNK // len(seed))
+
+
+def probe_real_capacity(target, size):
+    """Find where a card stops keeping data. Returns None when it keeps it all.
+
+    A fake-capacity card reports more space than it has: writes past its real
+    end are dropped or wrap onto lower addresses. This writes a unique pattern
+    at points spread over the card, reads them all back, and returns the offset
+    of the lowest point that did not keep its own data. Run it before the image
+    is written, so a wrapped write cannot land on image data.
+    """
+    step = size // PROBE_POINTS
+    last = size - PROBE_CHUNK
+    points = sorted({k * step // 4096 * 4096 for k in range(1, PROBE_POINTS)}
+                    | {last // 4096 * 4096})
+    patterns = {p: _probe_pattern(p) for p in points}
+    for p in points:
+        target.seek(p)
+        target.write(patterns[p])
+    target.flush()
+    try:
+        fd = target.fileno()
+        os.fsync(fd)
+        # Linux block devices go through the page cache; drop it so the reads
+        # below come from the card, not from memory.
+        if hasattr(os, "posix_fadvise"):
+            os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
+    except (OSError, AttributeError, ValueError):
+        pass
+    owner = {pattern: p for p, pattern in patterns.items()}
+    seen = set()
+    for p in points:
+        target.seek(p)
+        data = target.read(PROBE_CHUNK)
+        # A real point holds its own pattern, or the pattern of a higher point
+        # that wrapped onto it. A point is fake when it holds neither, or when
+        # a lower point already showed the same data (it is that point's alias).
+        holder = owner.get(data)
+        if holder is None or holder < p or data in seen:
+            return p
+        seen.add(data)
+    return None

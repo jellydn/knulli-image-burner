@@ -89,6 +89,9 @@ def build_command(image, target, model, verify, countdown, cancel_file=None):
 # Seconds the confirmation dialog waits before the write starts.
 CONFIRM_COUNTDOWN = 5
 
+# The flash child's warning for a card that lost its capacity test data.
+FAKE_CARD_WARNING = "WARNING: this card looks fake"
+
 PHASE_LABELS = {
     "countdown": "Confirming — countdown",
     "downloading": "Downloading image…",
@@ -402,6 +405,7 @@ class FlashWorker(QThread):
         # The flash child exits 0 even when its partition table check fails, so
         # the window needs this to avoid reporting a clean success.
         self.partition_table_problem = False
+        self.fake_card = False
 
     def run(self):
         cmd = list(self.cmd)
@@ -474,6 +478,8 @@ class FlashWorker(QThread):
                     self.phase.emit("done")
                 elif line == "Partition table check: PROBLEM":
                     self.partition_table_problem = True
+                elif line.startswith(FAKE_CARD_WARNING):
+                    self.fake_card = True
                 self.log_line.emit(line)
         code = proc.wait()
         self.finished.emit(code == 0, f"exit code {code}")
@@ -1052,6 +1058,9 @@ QCheckBox::indicator:checked {{ background: {self._ui['accent']}; border-color: 
             return
         self.log.appendPlainText(line)
         self._last_log_line = line.splitlines()[0]
+        if line.startswith(FAKE_CARD_WARNING):
+            # The flash goes on, but this must not wait in a closed panel.
+            self.open_details()
         if not self._details_open:
             text = self._last_log_line
             if len(text) > 64:
@@ -1557,6 +1566,11 @@ QCheckBox::indicator:checked {{ background: {self._ui['accent']}; border-color: 
             self._set_progress_text("100%")
             if self._worker and self._worker.cancelled:
                 self._log("finished (cancelled early) — check the log above")
+            elif self._worker and self._worker.fake_card:
+                self.status_label.setText("Done ⚠ — card looks fake")
+                self._log("warning: this card looks fake (see above); do not store "
+                          "data on it")
+                self.open_details()
             elif self._worker and self._worker.partition_table_problem:
                 self.status_label.setText("Done ⚠ — partition table problem")
                 self._log("warning: partition table check failed (see above); the card "
