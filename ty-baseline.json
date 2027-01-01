@@ -3,12 +3,6 @@
   "files": {
     "src/burner/elevate.py": [
       {
-        "rule": "missing-attribute",
-        "startColumn": 24,
-        "endColumn": 37,
-        "lineCount": 1
-      },
-      {
         "rule": "missing-union-attribute",
         "startColumn": 12,
         "endColumn": 28,
@@ -276,20 +270,8 @@
     "src/burner/rawio.py": [
       {
         "rule": "missing-attribute",
-        "startColumn": 12,
-        "endColumn": 25,
-        "lineCount": 1
-      },
-      {
-        "rule": "missing-attribute",
         "startColumn": 4,
         "endColumn": 12,
-        "lineCount": 1
-      },
-      {
-        "rule": "missing-attribute",
-        "startColumn": 15,
-        "endColumn": 36,
         "lineCount": 1
       }
     ],
@@ -488,6 +470,14 @@
         "rule": "missing-union-attribute",
         "startColumn": 4,
         "endColumn": 27,
+        "lineCount": 1
+      }
+    ],
+    "tools/check_exe_icon.py": [
+      {
+        "rule": "import-not-found",
+        "startColumn": 9,
+        "endColumn": 12,
         "lineCount": 1
       }
     ],

@@ -58,6 +58,10 @@ baseline = "ty-baseline.json"
 [tool.ty.environment]
 # ty reads project.requires-python by default; pin the minimum here.
 python-version = "3.11"
+# ty defaults to the host platform, so the macOS baseline missed Windows-only
+# diagnostics and CI failed on windows-latest. "all" checks every platform
+# branch, so each CI runner sees the same diagnostics as the baseline.
+python-platform = "all"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/burner"]
