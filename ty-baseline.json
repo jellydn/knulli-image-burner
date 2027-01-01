@@ -472,22 +472,6 @@
         "endColumn": 27,
         "lineCount": 1
       }
-    ],
-    "tools/check_exe_icon.py": [
-      {
-        "rule": "import-not-found",
-        "startColumn": 9,
-        "endColumn": 12,
-        "lineCount": 1
-      }
-    ],
-    "tools/make_icons.py": [
-      {
-        "rule": "import-not-found",
-        "startColumn": 5,
-        "endColumn": 8,
-        "lineCount": 1
-      }
     ]
   }
 }

@@ -30,7 +30,7 @@ def base_icon(size: int) -> Image.Image:
     draw.rounded_rectangle([pad, pad, size - pad, size - pad], radius=r,
                            fill=BG, outline=BORDER, width=max(2, size // 256))
     mark = logo.resize((int(size * 0.72), int(size * 0.72 * logo.height / logo.width)),
-                       Image.LANCZOS)
+                       Image.Resampling.LANCZOS)
     canvas.paste(mark, ((size - mark.width) // 2, (size - mark.height) // 2), mark)
     return canvas
 
@@ -46,7 +46,7 @@ def write_ico(path: Path) -> None:
     blobs = []
     for s in sizes:
         buf = io.BytesIO()
-        base.resize(s, Image.LANCZOS).save(buf, format="PNG")
+        base.resize(s, Image.Resampling.LANCZOS).save(buf, format="PNG")
         blobs.append(buf.getvalue())
     # ICO container (PNG payloads are valid inside ICO and understood by
     # Windows Explorer, the taskbar, and every browser). Each entry is 16
@@ -94,7 +94,7 @@ def write_icns(path: Path) -> None:
         iconset.mkdir()
         for fname, px in named.items():
             buf = io.BytesIO()
-            base.resize((px, px), Image.LANCZOS).save(buf, format="PNG")
+            base.resize((px, px), Image.Resampling.LANCZOS).save(buf, format="PNG")
             (iconset / fname).write_bytes(buf.getvalue())
         if shutil.which("iconutil") is None:
             raise SystemExit("iconutil not found — this must run on macOS")

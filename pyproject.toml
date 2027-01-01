@@ -23,6 +23,7 @@ gui = ["PySide6>=6.5"]
 # never published or installed by `pip install knulli-image-burner`.
 [dependency-groups]
 dev = [
+  "pillow>=11",
   "pyinstaller>=6.11",
   "pytest>=8.1",
   "ruff>=0.17",
