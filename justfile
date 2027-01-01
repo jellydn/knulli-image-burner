@@ -12,6 +12,9 @@
 
 set shell := ["bash", "-eu", "-o", "pipefail", "-c"]
 
+# PySide6 lives in the optional `gui` extra, which plain `uv run` does not sync;
+# recipes that import Qt pass `--extra gui` so they work even after a bare `uv sync`.
+
 # Virtualenv-relative interpreter and built binary, platform-aware.
 venv_bin := if os_family() == "windows" { ".venv/Scripts" } else { ".venv/bin" }
 py       := venv_bin + "/python"
@@ -25,19 +28,19 @@ setup:
 
 # Launch the app (a bare invocation opens the GUI).
 run:
-    uv run python -m burner.cli
+    uv run --extra gui python -m burner.cli
 
 # Run the CLI with arbitrary arguments, e.g.: just cli devices, just cli models, just cli images
 cli *args:
-    uv run python -m burner.cli {{args}}
+    uv run --extra gui python -m burner.cli {{args}}
 
 # Run the whole test suite (Qt offscreen, so it works headless).
 test:
-    QT_QPA_PLATFORM=offscreen uv run pytest tests/
+    QT_QPA_PLATFORM=offscreen uv run --extra gui pytest tests/
 
 [windows]
 test:
-    $env:QT_QPA_PLATFORM = "offscreen"; uv run pytest tests/
+    $env:QT_QPA_PLATFORM = "offscreen"; uv run --extra gui pytest tests/
 
 # Lint with ruff (safe core rule set).
 lint:
@@ -45,14 +48,14 @@ lint:
 
 # Type check with ty (baseline of pre-existing diagnostics in ty-baseline.json).
 typecheck:
-    uv run ty check
+    uv run --extra gui ty check
 
 # CI-equivalent local gate: lint + typecheck + tests.
 check: lint typecheck test
 
 # Build the standalone binary with PyInstaller.
 build:
-    uv run pyinstaller -y knulli-burner.spec
+    uv run --extra gui pyinstaller -y knulli-burner.spec
 
 # Smoke-test the built binary like CI does.
 smoke:
