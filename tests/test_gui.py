@@ -65,6 +65,8 @@ def test_worker_cancel_file_is_written_on_interrupt():
     child that is not a child of the GUI at all."""
     import threading
 
+    from PySide6.QtCore import Qt
+
     # Qt drops queued signal emissions when no QApplication exists yet, so the
     # app has to be up before the worker starts emitting.
     get_app()
@@ -74,8 +76,8 @@ def test_worker_cancel_file_is_written_on_interrupt():
     script = (
         "import os, sys, time\n"
         "cancel = sys.argv[1]\n"
-        "print('PROGRESS W 1024 2048', flush=True)\n"
         "try:\n"
+        "    print('PROGRESS W 1024 2048', flush=True)\n"
         "    for _ in range(200):\n"
         "        if os.path.exists(cancel):\n"
         "            print('stopped early', flush=True)\n"
@@ -95,13 +97,15 @@ def test_worker_cancel_file_is_written_on_interrupt():
     lines, done = [], []
     worker.log_line.connect(lines.append)
     worker.finished.connect(lambda ok, msg: done.append((ok, msg)))
+    # The child prints PROGRESS only once it is inside its try block. Interrupt
+    # before that and SIGINT kills it during startup (exit -2) on slow runners.
+    # DirectConnection sets the event on the worker thread without the event loop.
+    ready = threading.Event()
+    worker.progress.connect(lambda *_: ready.set(), Qt.ConnectionType.DirectConnection)
 
     thread = threading.Thread(target=worker.run)
     thread.start()
-    for _ in range(60):
-        if worker.proc is not None:
-            break
-        time.sleep(0.05)
+    assert ready.wait(20), "child never reported it was ready"
     worker.interrupt()
     thread.join(20000)
     # Signal slots fire through the GUI event loop; pump it so the queued
