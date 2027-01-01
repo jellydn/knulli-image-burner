@@ -609,6 +609,33 @@ def test_worker_parses_download_and_stage_lines():
     assert phases[-1] == "done"
 
 
+def test_failed_partition_table_check_is_not_reported_as_clean_success():
+    """A fake-capacity card drops the backup GPT write; the child still exits 0."""
+    get_app()
+
+    def finish(check_result):
+        script = ("for line in ['Flashed 1024', 'Partition table check: "
+                  f"{check_result}', 'Done.']:\n    print(line)\n")
+        worker = FlashWorker([sys.executable, "-c", script], elevate=False)
+        worker.run()
+        win = MainWindow(cache_dir="/nonexistent-cache", local_dirs=(), devices=[])
+        win._worker = worker
+        win._on_finished(True, "exit code 0")
+        return win
+
+    win = finish("PROBLEM")
+    assert win.status_label.text() == "Done ⚠ — partition table problem"
+    assert win._details_open
+    assert "partition table check failed" in win.log.toPlainText()
+    assert "flash completed successfully" not in win.log.toPlainText()
+    win.close()
+
+    win = finish("OK")
+    assert win.status_label.text() == "Done ✓"
+    assert "flash completed successfully" in win.log.toPlainText()
+    win.close()
+
+
 def test_device_and_version_selection_flow():
     import json
     import os

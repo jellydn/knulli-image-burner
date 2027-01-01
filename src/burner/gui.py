@@ -399,6 +399,9 @@ class FlashWorker(QThread):
         )
         self.proc = None
         self.cancelled = False
+        # The flash child exits 0 even when its partition table check fails, so
+        # the window needs this to avoid reporting a clean success.
+        self.partition_table_problem = False
 
     def run(self):
         cmd = list(self.cmd)
@@ -469,6 +472,8 @@ class FlashWorker(QThread):
                     self.phase.emit("pinning")
                 elif line.startswith("Done."):
                     self.phase.emit("done")
+                elif line == "Partition table check: PROBLEM":
+                    self.partition_table_problem = True
                 self.log_line.emit(line)
         code = proc.wait()
         self.finished.emit(code == 0, f"exit code {code}")
@@ -1552,6 +1557,11 @@ QCheckBox::indicator:checked {{ background: {self._ui['accent']}; border-color: 
             self._set_progress_text("100%")
             if self._worker and self._worker.cancelled:
                 self._log("finished (cancelled early) — check the log above")
+            elif self._worker and self._worker.partition_table_problem:
+                self.status_label.setText("Done ⚠ — partition table problem")
+                self._log("warning: partition table check failed (see above); the card "
+                          "may be fake or faulty")
+                self.open_details()
             else:
                 self._log("flash completed successfully")
         else:
